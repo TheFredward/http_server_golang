@@ -73,7 +73,9 @@ func main() {
 	})
 	mux.HandleFunc("POST /api/chirps", apicfg.handlerChirps)
 	mux.HandleFunc("GET /api/chirps", apicfg.handlerGetAllChirps)
+	mux.HandleFunc("GET /api/chirps/{chirpID}", apicfg.handlerGetSingleChirps)
 	mux.HandleFunc("POST /api/users", apicfg.handlerCreateUser)
+	mux.HandleFunc("POST /api/login", apicfg.handlerLogin)
 	mux.HandleFunc("GET /admin/metrics", apicfg.getServerCount)
 	mux.HandleFunc("POST /admin/reset", apicfg.resetServerCount)
 	server := &http.Server{

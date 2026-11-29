@@ -90,3 +90,26 @@ func (cfg *apiConfig) handlerGetAllChirps(w http.ResponseWriter, r *http.Request
 	}
 	respondWithJson(w, 200, listChirps)
 }
+
+func (cfg *apiConfig) handlerGetSingleChirps(w http.ResponseWriter, r *http.Request) {
+	var chirpID uuid.UUID
+	var err error
+	chirpID, err = uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		respondWithErr(w, 400, "Failed to parse chirpID!")
+		return
+	}
+	queryRes, err := cfg.db.GetSingleChirps(r.Context(), chirpID)
+	if err != nil {
+		respondWithErr(w, 404, "Query did not return data.")
+		return
+	}
+	localChirp := Chirp{
+		ID:        queryRes.ID,
+		CreatedAt: queryRes.CreatedAt,
+		UpdatedAt: queryRes.UpdatedAt,
+		Body:      queryRes.Body,
+		UserID:    queryRes.UserID,
+	}
+	respondWithJson(w, 200, localChirp)
+}

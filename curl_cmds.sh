@@ -10,4 +10,6 @@ curl -X POST -H 'Content-Type: application/json' -d '{"body":"Kerfuffle this is 
 # admin access reset
 curl -X POST  http://localhost:8080/admin/reset
 # testing chirps
-curl -X POST -H 'Content-Type: application/json' -d '{"body":"If you're committed enough, you can make any story work.","user_id":"ea954000-5ce2-4370-9e90-5a36a1be989f"}' http://localhost:8080/api/chirps
+curl -X POST -H 'Content-Type: application/json' -d '{"body":"If youre committed enough, you can make any story work.","user_id":"ea954000-5ce2-4370-9e90-5a36a1be989f"}' http://localhost:8080/api/chirps
+# Get single chirp
+curl -X GET  http://localhost:8080/api/chirps/981e4b1c-a816-44cc-a1d8-0efe6451de36
