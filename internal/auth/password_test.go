@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -32,22 +33,68 @@ func TestCreateJWT(t *testing.T) {
 	if err != nil {
 		t.Errorf("Failed to create signature string: %v", err)
 	}
-	fmt.Println("Created the following sigKey: ", sigString)
+	if sigString != "" {
+		fmt.Println("Created token")
+	}
 }
 
 func TestValidateJWT(t *testing.T) {
 	userId := uuid.New()
-	expires := time.Minute
-	sigString, err := MakeJWT(userId, "Secret-code", expires)
-	if err != nil {
-		t.Fatalf("Failed to create signature string: %v", err)
+	jwtTests := []struct {
+		name         string
+		signSecret   string
+		validateWith string
+		expiresIn    time.Duration
+		wantErr      bool
+	}{
+		{"valid token", "Secret-code", "Secret-code", time.Minute, false},
+		{"expired token", "Secret-code", "Secret-code", -time.Minute, true},
+		{"wrong secret", "Secret-code", "other-secret", time.Minute, true},
 	}
-	foundUserId, err := ValidateJWT(sigString, "Secret-code")
-	if err != nil {
-		t.Fatalf("Failed to vaildate JWT: %v", err)
+	for _, tt := range jwtTests {
+		t.Run(tt.name, func(t *testing.T) {
+			sigString, err := MakeJWT(userId, tt.signSecret, tt.expiresIn)
+			if err != nil {
+				t.Fatalf("Failed to create token: %v", err)
+			}
+			foundUserId, err := ValidateJWT(sigString, tt.validateWith)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Failed to vaildate JWT: %v, want Error: %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && foundUserId != userId {
+				t.Errorf("got: %v, want: %v", foundUserId, userId)
+			}
+		})
 	}
-	if userId != foundUserId {
-		t.Errorf("userId: %v, foundUserId: %v", userId, foundUserId)
-	}
+}
 
+func TestGetBearerToken(t *testing.T) {
+	tests := []struct {
+		name        string
+		header      string
+		inputToken  string
+		outputToken string
+		wantErr     bool
+	}{
+		{"Valid header", "Authorization", "token", "token", false},
+		{"Missing Header", "", "token", "token", true},
+		{"Extra whitespace in token", "Authorization", "  token   ", "token", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headerReq := make(http.Header)
+			if tt.header != "" {
+				headerReq.Set(tt.header, "Bearer "+tt.inputToken)
+			}
+			token, err := GetBearerToken(headerReq)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("GetBearerToken Failed: %v", err)
+			}
+			if !tt.wantErr {
+				if token != tt.outputToken {
+					t.Fatalf("Tokens did not match, found: %q expected: %q", token, tt.outputToken)
+				}
+			}
+		})
+	}
 }

@@ -2,6 +2,8 @@ package auth
 
 import (
 	"errors"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/alexedwards/argon2id"
@@ -57,4 +59,13 @@ func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
 		return foundUser, nil
 	}
 	return uuid.UUID{}, errors.New("Unknown claims type")
+}
+
+func GetBearerToken(headers http.Header) (string, error) {
+	foundHeader := headers.Get("Authorization")
+	if foundHeader == "" {
+		return "", errors.New("Failed to find Authorization header")
+	}
+	cleanedHeader := strings.Trim(foundHeader, "Bearer ")
+	return cleanedHeader, nil
 }
