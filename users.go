@@ -4,14 +4,20 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/TheFredward/http_server_golang/internal/auth"
 	"github.com/TheFredward/http_server_golang/internal/database"
 )
 
 type usrParams struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	ExpiresInSeconds *int   `json:"expires_in_seconds"`
+}
+type LoginResponse struct {
+	User
+	Token string `json:"token"`
 }
 
 func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +67,14 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		log.Fatal("Unable to decode req body from user: ", err)
 		return
 	}
+	seconds := 3600
+	if usrParms.ExpiresInSeconds != nil {
+		seconds = *usrParms.ExpiresInSeconds
+		if seconds > 3600 {
+			seconds = 3600
+
+		}
+	}
 	foundUser, err := cfg.db.GetUser(r.Context(), usrParms.Email)
 	if err != nil {
 		respondWithErr(w, 401, "incorrect email or password")
@@ -71,11 +85,20 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		respondWithErr(w, 401, "incorrect email or password")
 		return
 	}
+	userToken, err := auth.MakeJWT(foundUser.ID, cfg.secret, time.Duration(seconds)*time.Second)
+	if err != nil {
+		respondWithErr(w, 401, err.Error())
+		return
+	}
 	localuser := User{
 		ID:        foundUser.ID,
 		CreatedAt: foundUser.CreatedAt,
 		UpdatedAt: foundUser.UpdatedAt,
 		Email:     foundUser.Email,
 	}
-	respondWithJson(w, 200, localuser)
+	usrLoginResp := LoginResponse{
+		User:  localuser,
+		Token: userToken,
+	}
+	respondWithJson(w, 200, usrLoginResp)
 }

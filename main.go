@@ -18,6 +18,7 @@ type apiConfig struct {
 	fileServerHits atomic.Int32
 	db             *database.Queries
 	environment    string
+	secret         string
 }
 
 type User struct {
@@ -51,6 +52,7 @@ func main() {
 	}
 	dbURL := os.Getenv("DB_URL")
 	workEnv := os.Getenv("PLATFORM")
+	secretKey := os.Getenv("secret")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		log.Fatal("Unable to connect to database", err)
@@ -59,6 +61,7 @@ func main() {
 	apicfg := apiConfig{
 		db:          dbQueries,
 		environment: workEnv,
+		secret:      secretKey,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/app/", apicfg.middlewareMetricsCounter(http.StripPrefix("/app", http.FileServer(http.Dir(".")))))

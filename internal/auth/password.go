@@ -66,6 +66,7 @@ func GetBearerToken(headers http.Header) (string, error) {
 	if foundHeader == "" {
 		return "", errors.New("Failed to find Authorization header")
 	}
-	cleanedHeader := strings.Trim(foundHeader, "Bearer ")
+	rmPrefixHeader := strings.TrimPrefix(foundHeader, "Bearer ")
+	cleanedHeader := strings.TrimSpace(rmPrefixHeader)
 	return cleanedHeader, nil
 }

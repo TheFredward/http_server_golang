@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/TheFredward/http_server_golang/internal/auth"
 	"github.com/TheFredward/http_server_golang/internal/database"
 	"github.com/google/uuid"
 )
@@ -53,9 +54,19 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 		respondWithErr(w, 400, err.Error())
 		return
 	}
+	foundToken, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithErr(w, 400, "Failed to get bearer token: "+err.Error())
+		return
+	}
+	usrUuid, err := auth.ValidateJWT(foundToken, cfg.secret)
+	if err != nil {
+		respondWithErr(w, 401, "Unauthorized")
+		return
+	}
 	cleanedData := database.CreateChirpParams{
 		Body:   cleanedMsg,
-		UserID: reqData.User_id,
+		UserID: usrUuid,
 	}
 	createdChirp, err := cfg.db.CreateChirp(r.Context(), cleanedData)
 	if err != nil {
@@ -74,6 +85,7 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 
 func (cfg *apiConfig) handlerGetAllChirps(w http.ResponseWriter, r *http.Request) {
 	var listChirps []Chirp
+
 	chirpsFound, err := cfg.db.GetAllChirps(r.Context())
 	if err != nil {
 		respondWithErr(w, 400, "Unable to fetch all chirps!")
