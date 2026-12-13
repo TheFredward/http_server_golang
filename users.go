@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -17,24 +18,30 @@ type usrParams struct {
 }
 type LoginResponse struct {
 	User
-	Token string `json:"token"`
+	Token        string `json:"token"`
+	RefreshToken string `json:"refresh_token"`
 }
 
-func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
+func decodeUsrBodyParams(r *http.Request) (usrParams, error) {
 	decode := json.NewDecoder(r.Body)
-	usrParms := usrParams{}
-	err := decode.Decode(&usrParms)
+	resUsrParams := usrParams{}
+	err := decode.Decode(&resUsrParams)
 	if err != nil {
-		log.Fatal("Unable to decode req body from user: ", err)
-		return
+		return usrParams{}, fmt.Errorf("unable to decode request: %w", err)
 	}
-	if len(usrParms.Email) == 0 {
-		respondWithErr(w, 400, "Email required!")
-		return
+	if len(resUsrParams.Email) == 0 {
+		return usrParams{}, fmt.Errorf("email not found: %w", err)
 	}
-	if len(usrParms.Password) == 0 {
-		respondWithErr(w, 400, "Password is required!")
-		return
+	if len(resUsrParams.Password) == 0 {
+		return usrParams{}, fmt.Errorf("missing password: %w", err)
+	}
+
+	return resUsrParams, nil
+}
+func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
+	usrParms, err := decodeUsrBodyParams(r)
+	if err != nil {
+		respondWithErr(w, 400, err.Error())
 	}
 	hashedPass, err := auth.HashPassword(usrParms.Password)
 	if err != nil {
@@ -90,6 +97,18 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		respondWithErr(w, 401, err.Error())
 		return
 	}
+	expireInHours := 1440 * time.Hour
+	refreshToken := auth.MakeRefreshToken()
+	tokenData := database.SaveRefreshTokenParams{
+		Token:     refreshToken,
+		UserID:    foundUser.ID,
+		ExpiresAt: time.Now().Add(expireInHours),
+	}
+	savedToken, err := cfg.db.SaveRefreshToken(r.Context(), tokenData)
+	if err != nil {
+		respondWithErr(w, 401, err.Error())
+		return
+	}
 	localuser := User{
 		ID:        foundUser.ID,
 		CreatedAt: foundUser.CreatedAt,
@@ -97,8 +116,46 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		Email:     foundUser.Email,
 	}
 	usrLoginResp := LoginResponse{
-		User:  localuser,
-		Token: userToken,
+		User:         localuser,
+		Token:        userToken,
+		RefreshToken: savedToken.Token,
 	}
 	respondWithJson(w, 200, usrLoginResp)
+}
+
+func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) {
+	accessToken, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithErr(w, 401, err.Error())
+		return
+	}
+	reqUsrBody, err := decodeUsrBodyParams(r)
+	if err != nil {
+		respondWithErr(w, 400, err.Error())
+		return
+	}
+	hashedPassword, err := auth.HashPassword(reqUsrBody.Password)
+	if err != nil {
+		respondWithErr(w, 400, "Failed to hash updated password")
+		return
+	}
+	userUuid, err := auth.ValidateJWT(accessToken, cfg.secret)
+	if err != nil {
+		respondWithErr(w, 401, "Unathorized")
+		return
+	}
+	updatedUserParams := database.UpdateUserAccParams{
+		Email:          reqUsrBody.Email,
+		HashedPassword: hashedPassword,
+		ID:             userUuid,
+	}
+	updatedUserData, err := cfg.db.UpdateUserAcc(r.Context(), updatedUserParams)
+	if err != nil {
+		respondWithErr(w, 401, err.Error())
+		return
+	}
+
+	respondWithJson(w, 200, User{
+		Email: updatedUserData.Email,
+	})
 }
